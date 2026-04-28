@@ -118,34 +118,17 @@ def http(url, headers={}, method='GET', proxy=None, ca_verify=True, ca_file=None
     Returns:
         dict: A dict containing 'code', 'headers', 'body' of HTTP response
     """
-    req = Request(url, headers=headers, method=method.upper())
-
-    if proxy:
-        scheme, host = proxy.split('://', 1)
-        req.set_proxy(host, scheme)
-
-    try:
-        resp = urlopen(req,
-            context=ssl.create_default_context(cafile=ca_file)
-                if ca_verify else ssl._create_unverified_context()
-                )
-        headers = {k.lower(): v for k, v in resp.getheaders()}
-        return {'code': resp.code, 'body': resp.read(), 'headers': headers}
-    except HTTPError as he:
-        return {'code': he.code, 'body': b'', 'headers': {}}
+    pass
 
 # ====================== Helpers ======================
 
 
 def _isHTTPS(url):
-    return url.startswith('https://')
+    pass
 
 
 def _get_options(url):
-    if url in CONFIG.sections():
-        return dict(CONFIG.items(url))
-    else:
-        return dict(CONFIG.items('DEFAULT'))
+    pass
 
 
 def _create_paths(module_name, suffixes=['py']):
@@ -158,14 +141,7 @@ def _create_paths(module_name, suffixes=['py']):
     Returns:
         list: The list of filepaths to be queried for module/package content
     """
-    module_name = module_name.replace(".", "/")
-    ret = []
-    for suffix in suffixes:
-        ret.extend([
-            "%s.%s" % (module_name, suffix),
-            "%s/__init__.%s" % (module_name, suffix),
-        ])
-    return ret
+    pass
 
 
 def _retrieve_archive(content, url):
@@ -177,25 +153,7 @@ def _retrieve_archive(content, url):
     Returns:
         object: zipfile.ZipFile, tarfile.TarFile or None (if `contents` could not be parsed)
     """
-    content_io = io.BytesIO(content)
-    try:
-        tar = tarfile.open(fileobj=content_io, mode='r:*')
-        logger.info("[+] URL: '%s' is a Tarball" % url)
-        return tar
-    except tarfile.ReadError:
-        # logger.info("[*] URL: '%s' is not a (compressed) tarball" % url)
-        pass
-    try:
-        zip_ = zipfile.ZipFile(content_io)
-        logger.info("[+] URL: '%s' is a ZIP file" % url)
-        return zip_
-    except zipfile.BadZipfile:
-        # logger.info("[*] Response of '%s' is not a ZIP file" % url)
-        pass
-    logger.info(
-        "[*] URL: '%s' is not an archive. Continuing as Web Directory!" %
-        (url))
-    return None
+    pass
 
 
 def _open_archive_file(archive_obj, filepath, zip_pwd=None):
@@ -209,30 +167,11 @@ def _open_archive_file(archive_obj, filepath, zip_pwd=None):
     Returns:
         bytes: The content of the extracted file
     """
-    logger.info(
-        "[*] Attempting extraction of '%s' from archive..." % (filepath))
-    if isinstance(archive_obj, tarfile.TarFile):
-        return archive_obj.extractfile(filepath).read()
-    if isinstance(archive_obj, zipfile.ZipFile):
-        return archive_obj.open(filepath, 'r', pwd=zip_pwd).read()
-
-    raise ValueError("Object is not a ZIP or TAR archive")
+    pass
 
 
 def _retrieve_compiled(content):  # <== Not Used Yet
-    try:
-        # Strip the .pyc file header of Python up to 3.3
-        return marshal.loads(content[8:])
-    except ValueError:
-        pass
-    try:
-        # Strip the .pyc file header of Python 3.3 and onwards (changed .pyc
-        # spec)
-        return marshal.loads(content[12:])
-    except ValueError:
-        pass
-
-    raise ValueError("[!] Not possible to unmarshal '.pyc' file")
+    pass
 
 
 def _create_pypi_url(
@@ -246,39 +185,7 @@ def _create_pypi_url(
 The Download URL is acquired by directly querying the PyPI API:
 https://warehouse.pypa.io/api-reference/json.html
     """
-    url = pypi_url % module_name
-    logger.debug("[+] Querying PyPI URL '%s'" % url)
-    try:
-        raw_response = http(url)
-        pypi_response = json.loads(raw_response['body'])
-    except json.decoder.JSONDecodeError:
-        raise ModuleNotFoundError(
-            "PyPI API did not respond with JSON for '%s'. HTTP Status Code: %d" %
-            (module_name, raw_response['code']))
-    if version is None:
-        version = pypi_response['info']['version']
-    if version not in pypi_response['releases']:
-        raise KeyError(
-            "Version '%s' not available for module %s" %
-            version, module_name)
-    release = pypi_response['releases'][version]
-    logger.info(
-        "[+] Version '%s' found for module '%s'" %
-        (version, module_name))
-    for package in release:
-        if 'url' not in package:
-            logger.info(
-                "[-] Version '%s' is an empty release for module '%s'" %
-                version, module_name)
-            continue
-        if package['packagetype'] in allowed_dists:
-            logger.info(
-                "[+] Version '%s' release available in %s" %
-                (version, allowed_dists))
-            return package['url']
-    raise KeyError(
-        "No allowed release type found for %s==%s. Allowed release types: %s" %
-        (module_name, version, allowed_dists))
+    pass
 
 # ====================== Importer Classes ======================
 
@@ -306,43 +213,10 @@ class HttpImporter(object):
             allow_plaintext=False,
             ca_verify=True, ca_file=None, **kw):
         # remove trailing '/' from URL parameter
-        self.url = url if not url.endswith('/') else url[:-1]
-        self.modules = {}
-
-        if not _isHTTPS(url):
-            logger.warning(
-                "[-] Using HTTP URLs (%s) with 'httpimport' is a security hazard!" %
-                (url))
-            if not (allow_plaintext or INSECURE):
-                logger.error("""[*] Using plaintext protocols needs to be enabled through 'INSECURE' global or explicitly allowed through 'allow-plaintext'!
-                """)
-                raise ImportError(
-                    "[-] HTTP used while plaintext is not allowed")
-
-        if not ca_verify:
-            logger.warning(
-                "[-] Disabling TLS Certificate verification for URL (%s) is a security hazard!" %
-                (url))
-
-        self.zip_pwd = zip_pwd
-        self.headers = headers
-        self.proxy = proxy
-        self.ca_verify = ca_verify
-        self.ca_file = ca_file
-
-        # Try a request that can fail in case of connectivity issues
-        resp = http(url, headers=self.headers, proxy=self.proxy,
-                    method='GET', ca_verify=self.ca_verify, ca_file=self.ca_file)
-
-        # Try to extract an archive from URL
-        self.archive = _retrieve_archive(resp['body'], url)
+        pass
 
     def find_spec(self, fullname, path, target=None):
-        loader = self.find_module(fullname, path)
-        if loader is not None:
-            return importlib.machinery.ModuleSpec(
-            fullname, loader)
-        return None
+        pass
 
     def find_module(self, fullname, path=None):
         """ Method that determines whether a module/package can be loaded through this Importer object. Part of Importer API
@@ -355,105 +229,13 @@ class HttpImporter(object):
           (object): This Importer object (`self`) if the module can be importer
             or `None` if the module is not available.
         """
-        logger.info(
-            "[*] Trying to find loadable code for module '%s', path: '%s'" %
-            (fullname, path))
-
-        paths = _create_paths(fullname)
-        for path in paths:
-            if self.archive is None:
-                url = self.url + '/' + path
-                resp = http(url, headers=self.headers, proxy=self.proxy, ca_verify=self.ca_verify, ca_file=self.ca_file)
-                if resp['code'] == 200:
-                    logger.debug(
-                        "[+] Fetched Python code from '%s'. The module can be loaded!" %
-                        (url))
-                    self.modules[fullname] = {}
-                    self.modules[fullname]['content'] = resp['body']
-                    self.modules[fullname]['filepath'] = url
-                    self.modules[fullname]['package'] = path.endswith(
-                        '__init__.py')
-                    return self
-                else:
-                    logger.debug(
-                        "[-] URL '%s' return HTTP Status Code '%d'. Trying next URL..." %
-                        (url, resp['code']))
-                    continue
-            else:
-                try:
-                    content = _open_archive_file(
-                        self.archive, path, zip_pwd=self.zip_pwd)
-                    logger.debug(
-                        "[+] Extracted '%s' from archive. The module can be loaded!" %
-                        (path))
-                    self.modules[fullname] = {}
-                    self.modules[fullname]['content'] = content
-                    self.modules[fullname]['filepath'] = self.url + "#" + path
-                    self.modules[fullname]['package'] = path.endswith(
-                        '__init__.py')
-                    return self
-                except KeyError:
-                    logger.debug(
-                        "[-] Extraction of '%s' from archive failed. Trying next filepath..." %
-                        (path))
-                    continue
-            logger.info(
-                "[-] Module '%s' cannot be loaded from '%s'. Skipping..." %
-                (fullname, self.url))
-        # Instruct 'import' to move on to next Importer
-        return None
+        pass
 
     def create_module(self, spec):
-        fullname = spec.name
-
-        if fullname not in self.modules:
-            logger.debug(
-                "[*] Module '%s' has not been attempted before. Trying to load..." % fullname)
-            # Run 'find_module' and see if it is loadable through this Importer
-            # object
-            if self.find_module(fullname) is not self:
-                logger.info(
-                    "[-] Module '%s' has not been found as loadable. Failing..." % fullname)
-                # If it is not loadable ('find_module' did not return 'self' but 'None'):
-                # throw error:
-                raise ImportError(
-                    "Module '%s' cannot be loaded from '%s'" %
-                    (fullname, self.url))
-
-        logger.debug(
-            "[*] Creating Python Module object for '%s'" % (fullname))
-
-        mod = types.ModuleType(fullname)
-        mod.__loader__ = self
-        mod.__file__ = self.modules[fullname]['filepath']
-        # Set module path - get filepath and keep only the path until filename
-        mod.__path__ = ['/'.join(mod.__file__.split('/')[:-1]) + '/']
-        mod.__url__ = self.modules[fullname]['filepath']
-
-        mod.__package__ = fullname
-
-        # Populate subpackage '__package__' metadata with parent package names
-        pkg_name = '.'.join(fullname.split('.')[:-1])
-        if len(fullname.split('.')[:-1]) > 1 and not self.modules[fullname]['package']:
-            # recursively find the parent package
-            while sys.modules[pkg_name].__package__ != pkg_name:
-                pkg_name = '.'.join(pkg_name.split('.')[:-1])
-            mod.__package__ = pkg_name
-        elif not self.modules[fullname]['package']:
-            mod.__package__ = pkg_name.split('.')[0]
-
-        logger.debug(
-            "[*] Metadata (__package__) set to '%s' for %s '%s'" %
-            (mod.__package__,
-             'package' if self.modules[fullname]['package'] else 'module',
-             fullname))
-
-        self.modules[fullname]['module'] = mod
-        return mod
+        pass
 
     def exec_module(self, module):
-        fullname = module.__name__
-        return self._create_module(fullname)
+        pass
 
     def _create_module(self, fullname, sys_modules=True):
         """ Method that loads module/package code into a Python Module object
@@ -467,32 +249,7 @@ class HttpImporter(object):
           (object): Module object containing the executed code of the specified module/package
 
         """
-
-        # If the module has not been found as loadable
-        # through 'find_module' method (yet)
-        if fullname not in self.modules:
-            spec = self.find_spec(fullname, "")
-            if spec is not None:
-                module = self.create_module(spec)
-            else:
-                raise ImportError
-        else:
-            module = self.modules[fullname]['module']
-
-        if sys_modules:
-            sys.modules[fullname] = module
-
-        # Execute the module/package code into the Module object
-        try:
-            exec(self.modules[fullname]['content'], module.__dict__)
-        except BaseException:
-            if not sys_modules:
-                logger.warning(
-                    "[-] Module/Package '%s' cannot be imported without adding it to sys.modules. Might contain relative imports." %
-                    fullname)
-            else:
-                del sys.modules[fullname]
-        return module
+        pass
 
 
 class PyPIImporter(object):
@@ -515,91 +272,19 @@ releases.
             allowed_dists=[
                 'bdist_wheel',
                 'sdist'], **kw):
-        if url is None:
-            url = 'https://pypi.org/pypi/%s/json'
-        self.url = url  # Duck Type with HttpImporter
-        self.version_matrix = version_matrix
-        self.project_matrix = project_matrix
-        self.allowed_dists = allowed_dists
-        self.module_importers = {}
-        self.kw = kw
+        pass
 
     def find_module(self, module_name, path=None):
-        logger.info(
-            "[*] Trying to find PyPI module '%s', path: '%s'" %
-            (module_name, path))
-        module_root = module_name.split('.')[0]
-        if module_root in self.module_importers:
-            return self.module_importers[module_root]
-
-        version = None
-        # Get the PyPI Project from Module name, if not available use module
-        # root
-        project_name = self.project_matrix.get(module_root, module_root)
-        version_tuple = self.version_matrix.get(project_name, (None, None))
-        # Parse version tuple ('==', '1.0.0')
-        if version_tuple[0] == '==':
-            version = version_tuple[1]
-
-        try:
-            url = _create_pypi_url(
-                project_name,
-                version=version,
-                allowed_dists=self.allowed_dists,
-                pypi_url=self.url)
-            importer = HttpImporter(url, **self.kw)
-            found = importer.find_module(module_name)
-            if found:
-                logger.info(
-                    "[+] Module '%s' can be loaded from PyPI project '%s'. URL: '%s'" %
-                    (module_name, project_name, url))
-                self.module_importers[module_root] = found
-                return found
-
-        except (KeyError, ModuleNotFoundError) as e:
-            logger.warning("[-] %s" % e)
-        # Could not load module from PyPI
-        logger.warning(
-            "[-] Module '%s' cannot be found in PyPI." %
-            module_name)
-        return None
+        pass
 
     def find_spec(self, fullname, path, target=None):
-        loader = self.find_module(fullname, path)
-        if loader is not None:
-            return importlib.machinery.ModuleSpec(
-            fullname, loader)
-        return None
+        pass
 
     def _create_module(self, fullname, sys_modules=True):
-        module_root = fullname.split('.')[0]
-        if module_root not in self.module_importers:
-            logger.debug(
-                "[*] Module '%s' has not been attempted before. Trying to find in PyPI..." % fullname)
-            # Run 'find_module' and see if it returns an HttpImporter
-            # object
-            spec = self.find_spec(fullname, None)
-            if type(spec.loader) != HttpImporter:
-                logger.info(
-                    "[-] Module '%s' has not been found in PyPI. Failing..." % fullname)
-                # If it is not loadable ('find_module' did not return HttpImporter):
-                raise ImportError(
-                    "Module '%s' cannot be loaded from PyPI" %
-                    (fullname))
-        self.module_importers[module_root].create_module(spec)
-        return self.module_importers[module_root]._create_module(fullname, sys_modules)
+        pass
 
     def load_module(self, fullname):
-        logger.info(
-            "[*] Loading PyPI module '%s'" %
-            (fullname))
-        try:
-            return self._create_module(fullname)
-        except KeyError:
-            pass
-        logger.warning(
-            "[-] Module '%s' could not be imported from PyPI." %
-            fullname)
+        pass
 
 
 # ====================== Feature Helpers ======================
@@ -620,85 +305,11 @@ def __create_git_url(service, username=None, repo=None,
     Returns
       str: The URL of the raw contents as served by the Managed Git Service
     """
-    if domain is None:
-        domain = __GIT_SERVICE_URLS[service]['domain']
-    url_template = __GIT_SERVICE_URLS[service]['url']
-    return url_template.format(
-        domain=domain, user=username, repo=repo, ref=ref)
+    pass
 
 
 def __extract_profile_options(url=None, profile=None):
-    if profile:
-        # If there is a profile name set - try it
-        options = _get_options(profile)
-        logger.debug("[*] Profile for URL: '%s' -> %s" % (url, options))
-        logger.debug(
-            "[*] Profile '%s' for URL: '%s' -> %s" %
-            (profile, url, options))
-        if url is None:
-            # if there is no 'url' in there too, could be a PyPI profile
-            url = options.get('url', None)
-    else:
-        options = _get_options(url)
-        logger.debug("[*] Profile for URL: '%s' -> %s" % (url, options))
-
-    proxy = options['proxy-url']
-    zip_pwd = bytes(options['zip-password'], 'utf8')
-
-    # Parse header dict from str lines
-    headers = {
-        line.split(':', 1)[0].strip(): line.split(':', 1)[1].strip()
-        for line in options['headers'].splitlines()
-        if line
-    }
-
-    # Parse allow-HTTP Flag
-    allow_plaintext = options['allow-plaintext'].lower() in ['true',
-                                                             'yes', '1']
-    ca_verify = options['ca-verify'].lower() in ['true', 'yes', '1']
-
-    ca_file = None if not options['ca-file'] else options['ca-file']
-
-    # Get PyPI requirements
-    requirements_file = options['requirements-file']
-    requirements = options['requirements']
-    # Add file requirements to requirement dict
-    if requirements_file:
-        with open(requirements_file) as req_file:
-            requirements += '\n' + req_file.read()
-
-    # Parse requirements
-    version_matrix = {}
-    for line in requirements.splitlines():
-        if not line:
-            continue
-        match = re.match(r'^([\w_-]+)\s*(([=<>]=)\s*(\d+\.\d+\.\d+))?', line)
-        if not match:
-            continue
-
-        if match.group(3, 4):
-            version_matrix[match.group(1)] = (match.group(3, 4))
-        else:
-            version_matrix[match.group(1)] = (match.group(None))
-
-    # Parse header dict from str lines
-    project_matrix = {
-        line.split(':', 1)[0].strip(): line.split(':', 1)[1].strip()
-        for line in options['project-names'].splitlines()
-        if line
-    }
-
-    return {
-        'headers': headers,
-        'proxy': proxy,
-        'url': url,
-        'zip_pwd': zip_pwd,
-        'allow_plaintext': allow_plaintext,
-        'version_matrix': version_matrix,
-        'project_matrix': project_matrix,
-        'ca_verify': ca_verify,
-        'ca_file': ca_file
-    }
+    pass
 
 # ====================== Features ======================
 
@@ -718,18 +329,7 @@ def add_remote_repo(url=None, profile=None, importer_class=HttpImporter):
     Returns:
       HttpImporter: The `HttpImporter` object added to the `sys.meta_path`
     """
-    options = __extract_profile_options(url, profile)
-    url = options.get('url', url)
-    del options['url']
-    logger.debug(
-        "[*] Adding '%s' (profile: %s) with options: %s " %
-        (importer_class, profile, options))
-    importer = importer_class(
-        url,
-        **options,
-    )
-    sys.meta_path.append(importer)
-    return importer
+    pass
 
 
 def remove_remote_repo(url):
@@ -739,16 +339,7 @@ def remove_remote_repo(url):
       url (str): The URL of the `HttpImporter` object to remove
 
     """
-    # Remove trailing '/' in case it is there
-    url = url if not url.endswith('/') else url[:-1]
-    for importer in sys.meta_path:
-        try:
-            if importer.url.startswith(url):
-                sys.meta_path.remove(importer)
-                return True
-        except AttributeError as e:
-            pass
-    return False
+    pass
 
 
 @contextmanager
@@ -760,17 +351,7 @@ def remote_repo(url=None, profile=None):
     or of an archive (supported: .zip, .tar, .tar.bz, .tar.gz, .tar.xz - Python3 only)
 
     """
-    importer = add_remote_repo(
-        url=url,
-        profile=profile,
-        importer_class=HttpImporter)
-    url = importer.url
-    try:
-        yield
-    except ImportError as e:
-        raise e
-    finally:  # Always remove the added HttpImporter from sys.meta_path
-        remove_remote_repo(url)
+    pass
 
 
 @contextmanager
@@ -785,15 +366,7 @@ def github_repo(username=None, repo=None, ref='master',
       domain (str): The domain to be used for the URL (service domains service raw content)
 
     """
-    url = __create_git_url('github',
-                           username, repo, ref=ref, domain=domain)
-    add_remote_repo(url=url, profile=profile)
-    try:
-        yield
-    except ImportError as e:
-        raise e
-    finally:  # Always remove the added HttpImporter from sys.meta_path
-        remove_remote_repo(url)
+    pass
 
 
 @contextmanager
@@ -808,15 +381,7 @@ def bitbucket_repo(username=None, repo=None, ref='master',
       domain (str): The domain to be used for the URL (service domains service raw content)
 
     """
-    url = __create_git_url('bitbucket',
-                           username, repo, ref=ref, domain=domain)
-    add_remote_repo(url=url, profile=profile)
-    try:
-        yield
-    except ImportError as e:
-        raise e
-    finally:  # Always remove the added HttpImporter from sys.meta_path
-        remove_remote_repo(url)
+    pass
 
 
 @contextmanager
@@ -831,15 +396,7 @@ def gitlab_repo(username=None, repo=None, ref='master',
       domain (str): The domain to be used for the URL (service domains service raw content)
 
     """
-    url = __create_git_url('gitlab',
-                           username, repo, ref=ref, domain=domain)
-    add_remote_repo(url=url, profile=profile)
-    try:
-        yield
-    except ImportError as e:
-        raise e
-    finally:  # Always remove the added HttpImporter from sys.meta_path
-        remove_remote_repo(url)
+    pass
 
 
 def load(module_name, url=None, profile=None, importer_class=HttpImporter):
@@ -851,16 +408,7 @@ def load(module_name, url=None, profile=None, importer_class=HttpImporter):
   <module 'test_package' from 'http://localhost:8000/test_package/__init__.py'>
   >>>
     """
-    options = __extract_profile_options(url, profile)
-    url = options.get('url', url)
-    del options['url']
-    importer = importer_class(
-        url,
-        **options,
-    )
-    return importer._create_module(module_name, sys_modules=False)
-    raise ImportError(
-        "Module '%s' cannot be imported from URL: '%s'" % (module_name, url))
+    pass
 
 @contextmanager
 def pypi_repo(url='https://pypi.org/pypi/%s/json', profile=None):
@@ -869,17 +417,7 @@ def pypi_repo(url='https://pypi.org/pypi/%s/json', profile=None):
     Args:
         TODO
     """
-    importer = add_remote_repo(
-        url=url,
-        profile=profile,
-        importer_class=PyPIImporter)
-    url = importer.url
-    try:
-        yield
-    except ImportError as e:
-        raise e
-    finally:  # Always remove the added Importer from sys.meta_path
-        remove_remote_repo(url)
+    pass
 
 # ====================== Runtime ======================
 
